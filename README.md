@@ -8,7 +8,7 @@
 A 3D desktop cube for Windows' own virtual desktops, modelled on KDE Plasma's Desktop Cube effect. Press Win+C, spin the cube, and click a face to jump to that desktop.
 
 <p align="center">
-  <img src="docs/images/cube-windows.jpg" alt="The cube open, showing a desktop with a File Explorer window on its front face" width="860">
+  <img src="docs/images/demo.gif" alt="Pressing Win+C zooms the desktop out into a cube, dragging spins it, and clicking a face switches to that desktop (made-up demo data)" width="860">
 </p>
 
 > [!TIP]
@@ -47,6 +47,10 @@ A 3D desktop cube for Windows' own virtual desktops, modelled on KDE Plasma's De
     <td align="center">The taskbar pager</td>
   </tr>
 </table>
+
+<p align="center">
+  <img src="docs/images/cube-windows.jpg" alt="The cube open, showing a desktop with a File Explorer window on its front face" width="860">
+</p>
 
 ## What you need
 
