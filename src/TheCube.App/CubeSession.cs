@@ -302,7 +302,10 @@ internal sealed class CubeSession
         EventLog.Write($"toggle: open={IsOpen} opening={_opening} activated={_overlays.Count(o => o.Controller.Activated)}/{_overlays.Count} foreground={EventLog.ForegroundWindow()}");
         if (_opening)
         {
-            _closeWhenOpened |= closeIfOpening;
+            if (closeIfOpening)
+            {
+                _closeWhenOpened = !_closeWhenOpened; // another press cancels the close the last one asked for
+            }
             return;
         }
 

@@ -93,7 +93,8 @@ public partial class App : Application
         {
             // Without the user's saved choices, change nothing on the system: no extra desktops, no start-up entry.
             StartupError = $"Couldn't read {SettingsPath}: {ex.Message}. Using the defaults, without adding desktops or changing Start with Windows.";
-            Settings = new CubeSettings { EnsureDesktopCount = 0, StartWithWindows = false };
+            // Start with Windows as the Run key has it now, so a later save keeps it instead of writing "off".
+            Settings = new CubeSettings { EnsureDesktopCount = 0, StartWithWindows = TheCube.App.StartWithWindows.IsEnabled() };
             _settingsUnreadable = true;
             firstRun = false;
         }
@@ -228,8 +229,11 @@ public partial class App : Application
     }
 
     /// <summary>Apply edited settings: save, re-register hotkeys, update edges, the pager and start-up, and add desktops if needed. Returns an error to show, or null.</summary>
-    internal string? ApplySettings(CubeSettings settings)
+    internal string? ApplySettings(CubeSettings settings, bool withHotkeyProblems = true)
     {
+        // Unreadable settings: StartWithWindows is only the default, not the user's choice. Touch the Run key
+        // only when this save changes it (the tray toggle, or the box in the window).
+        var keepRunKey = _settingsUnreadable && settings.StartWithWindows == Settings.StartWithWindows;
         try
         {
             if (_settingsUnreadable && File.Exists(SettingsPath))
@@ -254,7 +258,7 @@ public partial class App : Application
         RegisterHotkeys();
         _edges?.Configure(Settings.BorderActivate);
         _pager?.Configure(Settings.ShowPager);
-        TryApplyStartWithWindows();
+        var startupError = keepRunKey ? null : TryApplyStartWithWindows();
         if (Desktops is not null)
         {
             try
@@ -268,28 +272,44 @@ public partial class App : Application
         }
 
         _tray?.Refresh();
-        return HotkeyProblems.Count > 0 ? "Some shortcuts couldn't be set up:\n\n" + string.Join("\n", HotkeyProblems) : null;
+        var problems = new List<string>();
+        if (startupError is not null)
+        {
+            problems.Add(startupError);
+        }
+
+        if (withHotkeyProblems && HotkeyProblems.Count > 0)
+        {
+            problems.Add("Some shortcuts couldn't be set up:\n\n" + string.Join("\n", HotkeyProblems));
+        }
+
+        return problems.Count > 0 ? string.Join("\n\n", problems) : null;
     }
 
     internal void SetStartWithWindows(bool enabled)
     {
         var updated = Settings.Clone();
         updated.StartWithWindows = enabled;
-        if (ApplySettings(updated) is { } error)
+        // Not the hotkey problems: they have nothing to do with this click.
+        if (ApplySettings(updated, withHotkeyProblems: false) is { } error)
         {
             ReportFailure(error); // a tray click: show it, not only log it
         }
     }
 
-    private void TryApplyStartWithWindows()
+    /// <summary>Returns the error (also logged), or null.</summary>
+    private string? TryApplyStartWithWindows()
     {
         try
         {
             StartWithWindows.Apply(Settings.StartWithWindows);
+            return null;
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
-            ReportStatus("Couldn't change Start with Windows: " + ex.Message);
+            var error = "Couldn't change Start with Windows: " + ex.Message;
+            ReportStatus(error);
+            return error;
         }
     }
 
@@ -503,7 +523,7 @@ public partial class App : Application
         try
         {
             Directory.CreateDirectory(SettingsDirectory);
-            File.AppendAllText(Path.Combine(SettingsDirectory, "error.log"), $"{DateTime.Now:u} {what}: {ex}\n\n");
+            File.AppendAllText(Path.Combine(SettingsDirectory, "error.log"), EventLog.WithoutProfile($"{DateTime.Now:u} {what}: {ex}\n\n"));
         }
         catch (Exception logEx) when (logEx is IOException or UnauthorizedAccessException)
         {

@@ -20,8 +20,11 @@ internal static class EventLog
     // The README asks people to send this log: the profile folder in a path names the Windows account.
     private static readonly string Profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
+    // Only the whole folder name: C:\Users\bob must not turn C:\Users\bobby into %USERPROFILE%by.
     internal static string WithoutProfile(string message) =>
-        Profile.Length == 0 ? message : message.Replace(Profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+        Profile.Length == 0 ? message : System.Text.RegularExpressions.Regex.Replace(message,
+            System.Text.RegularExpressions.Regex.Escape(Profile) + @"(?![\w\-]|\.\w)", "%USERPROFILE%",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     public static void Write(string message)
     {

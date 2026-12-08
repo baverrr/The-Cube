@@ -36,6 +36,20 @@ internal static class StartWithWindows
     private const string ValueName = "The Cube";
     public const string BackgroundArgument = "--background";
 
+    /// <summary>Whether the Run key has the entry now; false if it can't be read.</summary>
+    public static bool IsEnabled()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+            return key?.GetValue(ValueName) is not null;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return false;
+        }
+    }
+
     public static void Apply(bool enabled)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey, writable: true);
