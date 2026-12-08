@@ -17,6 +17,12 @@ internal static class EventLog
 
     public static string PathName => Path.Combine(App.SettingsDirectory, "cube.log");
 
+    // The README asks people to send this log: the profile folder in a path names the Windows account.
+    private static readonly string Profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    internal static string WithoutProfile(string message) =>
+        Profile.Length == 0 ? message : message.Replace(Profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+
     public static void Write(string message)
     {
         try
@@ -30,7 +36,7 @@ internal static class EventLog
                     File.Move(PathName, PathName + ".old", overwrite: true);
                 }
 
-                File.AppendAllText(PathName, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {message}\r\n");
+                File.AppendAllText(PathName, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {WithoutProfile(message)}\r\n");
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

@@ -24,6 +24,7 @@ internal sealed class CubeSession
     private int _generation;
     private int _openSequence;
     private bool _opening;
+    private bool _closeWhenOpened; // the toggle hotkey was pressed again while the cube was still opening
     private double _openedAt = double.NegativeInfinity;
     private double _closingSince = double.NaN;
     private bool _reopenAfterClose; // open again once the close ends: Toggle was called during the closing animation
@@ -294,11 +295,14 @@ internal sealed class CubeSession
 
     private double Duration => _app.Settings.AnimationDurationMs;
 
-    public void Toggle()
+    /// <param name="closeIfOpening">From the toggle hotkey: a press while the cube is still opening (a capture can
+    /// take seconds) closes it once it's open. The tray's "Open cube" passes false: it must never mean "don't open".</param>
+    public void Toggle(bool closeIfOpening = false)
     {
         EventLog.Write($"toggle: open={IsOpen} opening={_opening} activated={_overlays.Count(o => o.Controller.Activated)}/{_overlays.Count} foreground={EventLog.ForegroundWindow()}");
         if (_opening)
         {
+            _closeWhenOpened |= closeIfOpening;
             return;
         }
 
@@ -453,6 +457,7 @@ internal sealed class CubeSession
         }
 
         _opening = true;
+        _closeWhenOpened = false;
         _reopenPending = false; // any open answers a waiting reopen
         var token = ++_openSequence;
         var startGeneration = _generation;
@@ -476,6 +481,12 @@ internal sealed class CubeSession
             if (token == _openSequence)
             {
                 _opening = false; // a newer open owns the flag otherwise
+                if (_closeWhenOpened && IsOpen)
+                {
+                    _closeWhenOpened = false;
+                    EventLog.Write("closing: the hotkey was pressed again while opening");
+                    CloseIfOpen();
+                }
             }
 
             if (!IsOpen)

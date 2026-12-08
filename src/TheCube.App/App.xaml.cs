@@ -22,6 +22,7 @@ public partial class App : Application
 
     private Mutex? _singleInstance;
     private EventWaitHandle? _showEvent;
+    private bool _settingsUnreadable; // settings.json exists but couldn't be read: nothing replaces it unbacked
     private RegisteredWaitHandle? _showWait;
     private HotkeyManager? _hotkeys;
     private KeyboardHook? _keyboardHook;
@@ -91,8 +92,9 @@ public partial class App : Application
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             // Without the user's saved choices, change nothing on the system: no extra desktops, no start-up entry.
-            StartupError = $"Couldn't read {SettingsPath}: {ex.Message}. Using the defaults, without adding desktops or starting with Windows.";
+            StartupError = $"Couldn't read {SettingsPath}: {ex.Message}. Using the defaults, without adding desktops or changing Start with Windows.";
             Settings = new CubeSettings { EnsureDesktopCount = 0, StartWithWindows = false };
+            _settingsUnreadable = true;
             firstRun = false;
         }
 
@@ -149,7 +151,10 @@ public partial class App : Application
         _pager = new PagerManager(this);
         _pager.Configure(Settings.ShowPager);
         RegisterHotkeys();
-        TryApplyStartWithWindows();
+        if (!_settingsUnreadable)
+        {
+            TryApplyStartWithWindows(); // unreadable: the user's choice is unknown, so the Run key stays as it is
+        }
 
         _tray = new TrayIcon(this);
         _showWait = ThreadPool.RegisterWaitForSingleObject(_showEvent, (_, _) => Dispatcher.BeginInvoke(ShowSettings), null, Timeout.Infinite, executeOnlyOnce: false);
@@ -227,7 +232,15 @@ public partial class App : Application
     {
         try
         {
+            if (_settingsUnreadable && File.Exists(SettingsPath))
+            {
+                // The file that couldn't be read is the user's work (a typo, say): keep it before replacing it.
+                File.Copy(SettingsPath, SettingsPath + ".unreadable", overwrite: true);
+                ReportStatus($"Kept the settings file that couldn't be read as {Path.GetFileName(SettingsPath)}.unreadable");
+            }
+
             settings.Save(SettingsPath);
+            _settingsUnreadable = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -262,7 +275,10 @@ public partial class App : Application
     {
         var updated = Settings.Clone();
         updated.StartWithWindows = enabled;
-        ApplySettings(updated);
+        if (ApplySettings(updated) is { } error)
+        {
+            ReportFailure(error); // a tray click: show it, not only log it
+        }
     }
 
     private void TryApplyStartWithWindows()
@@ -351,7 +367,7 @@ public partial class App : Application
         Add(Settings.ToggleCubeHotkey, () =>
         {
             EventLog.Write($"hotkey {Settings.ToggleCubeHotkey}");
-            Cube?.Toggle();
+            Cube?.Toggle(closeIfOpening: true);
         });
         for (var i = 0; i < Settings.SwitchToDesktopHotkeys.Count; i++)
         {
